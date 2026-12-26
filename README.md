@@ -1,122 +1,157 @@
-# 🧭 Support Pilot: AI Customer Support Agent & Retailer Supervisor Dashboard
+# Support Pilot
 
-A reliable, policy-enforced AI customer-support prototype designed for an online retailer. Built with **Python**, **Express**, **React / TypeScript**, **Streamlit**, and **SQLite**.
+An AI customer support agent for an online retailer, with a supervisor dashboard for the cases a person should decide.
 
----
+**AI to understand, rules to decide.** Gemini (optional) reads what the customer means. Python rules decide what happens to orders and money.
 
-## 🌟 Key Upgraded Capabilities
+## What it does
 
-1. **Grounded AI Agent & Whitelisted Execution**:
-   - Understands customer intents: `order_status`, `refund_request`, `return_request`, `damaged_item`, `wrong_item`, `greeting`, `general_inquiry`.
-   - Extracts Order IDs (`ORD-1001`, `#1002`, `1003`) and asks clarifying follow-up questions when details are missing.
-   - Dual-engine support: Offline Deterministic Demo Mode (zero setup required) and Gemini API integration (`gemini-3.8-flash`).
-   - The LLM **never** has direct database access and **never** independently decides refund eligibility.
+- Customers chat about tracking, returns, refunds, damaged items and seller cancellations.
+- Low-risk refunds are processed automatically (mock payments only).
+- Risky claims go to the retailer, who approves, declines or asks for more information.
+- Every reply has a collapsible 7-step timeline showing how it was reached.
 
-2. **Authoritative Python Seller Policy Engine**:
-   - Auto-refund threshold (default: **$50.00**; configurable in dashboard).
-   - 30-day return policy check against verified delivery timestamps.
-   - Orders in transit are strictly blocked from automated refund.
-   - Damaged or incorrect item claims must always be escalated to a human supervisor.
-   - Already-refunded orders are blocked from duplicate refunds.
+## If this happens, then this
 
-3. **Separated Returns and Refunds Workflows**:
-   - **Return Request**: Checks delivery status and return window, generates a mock prepaid return label (`RET-TRK-XXXX`), creates a record in the `returns` table, and sets `orders.return_status = 'Return Requested'`. Items must be received before a refund is issued.
-   - **Refund Request**: Checks eligibility and processes a mock refund (`REF-XXXXX`) in the `refunds` table if permitted.
-   - Separate ID spaces: `RET-XXXXX` for returns and `REF-XXXXX` for refunds.
+The agent checks these in order. Defaults: 30-day window, ₹4,150 auto-refund limit (both configurable).
 
-4. **Supervisor Security & Case Lifecycle**:
-   - Displays Case ID, order value, escalation summary, triggering policy rule, agent recommended action, and attempted previous actions.
-   - 1-click **Approve**, **Decline**, or **Request Information**.
-   - Backend verification before executing approvals: verifies case exists, case is awaiting review, order is not already refunded, and uses SQLite transactions to prevent duplicate approvals.
-   - Cases marked `Info Requested` remain accessible in their dedicated filter and can be reopened.
+### First checks
 
-5. **Accurate Dashboard Analytics**:
-   - Separate metrics calculated directly from database records:
-     - Total customer conversations
-     - Successful order lookups
-     - Automatically processed refunds
-     - Return requests created
-     - Cases awaiting supervisor review
-     - Cases awaiting customer information
-     - Supervisor-approved cases
-     - Completed customer resolutions
-     - Blocked actions
+| If | Then |
+|---|---|
+| No order number is given or remembered | Ask for it (or greet) |
+| The order doesn't exist | Ask the customer to check the number |
 
-6. **Transparent 7-Step Agent Execution Timeline**:
-   Every customer interaction outputs an operational breakdown:
-   1. Customer request received
-   2. Intent identified
-   3. Order information retrieved
-   4. Relevant policy checked
-   5. Approved Python tool executed
-   6. Result verified
-   7. Customer response generated
+### The order already has a complaint case
 
----
+| If | Then |
+|---|---|
+| Customer just says "thanks" or "hi" | Short reply |
+| Retailer asked for information | Ask the customer to submit it |
+| Under review | "Resolved in 2-3 business days"; new damage or return messages are added to the case |
+| Approved | Confirm the refund amount (return requests follow the return rules) |
+| Declined | Apologise and say it was declined (return requests follow the return rules) |
 
-## 🚀 Environment Variables
+### Seller cancelled the order (and it isn't refunded)
 
-Create a `.env` file (or set via AI Studio Secrets):
-```env
-# GEMINI_API_KEY: Optional. If omitted or invalid, the app automatically runs in deterministic Demo Mode.
-GEMINI_API_KEY="your-gemini-api-key"
+| If | Then |
+|---|---|
+| First message about it | Apologise and ask: reorder or refund? |
+| Reorder | Share the marketplace link |
+| Refund | Follow the refund rules (the delivery rule is skipped) |
 
-# PORT: Server port (defaults to 3000)
-PORT=3000
-```
+### Tracking or general question
+Reply with the delivery status, carrier and tracking number.
 
----
+### Return request
 
-## 🛠️ How to Run
+| If (first match wins) | Then |
+|---|---|
+| A return or refund already exists or is in process | Blocked |
+| Not delivered | Blocked |
+| Item is damaged | Retailer review |
+| Outside the return window | Retailer review |
+| Otherwise | Create a return ID and label (no refund yet) |
 
-### Method 1: Full-Stack Web App (Express + React + SQLite + Python Bridge)
+### Refund, damaged or wrong item
+
+| If (first match wins) | Then |
+|---|---|
+| Already refunded, in process, or a return is open | Blocked |
+| Not delivered (unless seller cancelled) | Blocked |
+| Damaged or wrong item | Retailer review |
+| Outside the return window | Retailer review |
+| Above the auto-refund limit | Retailer review |
+| Otherwise | Refund automatically |
+
+### Retailer actions
+
+| Action | Result |
+|---|---|
+| Approve | Mock refund recorded |
+| Decline | Claim closed as declined |
+| Request info | Case waits for the customer |
+| Reopen | Case returns to review |
+
+## Running it
+
+You need Node.js and Python 3. The server calls `python3`, so that command must work on your machine.
+
 ```bash
-# 1. Install dependencies
 npm install
-
-# 2. Run dev server (serves React frontend + Express API on port 3000)
-npm run dev
-
-# 3. Open in browser at http://localhost:3000
+cp .env.example .env   # optional, for Gemini
+npm run dev            # http://localhost:3000
 ```
 
-### Method 2: Streamlit Python App
+Streamlit version:
+
 ```bash
-# 1. Create and activate a Python virtual environment
-python3 -m venv venv
-source venv/bin/activate  # On Windows: venv\Scripts\activate
-
-# 2. Install requirements
 pip install -r python_app/requirements.txt
-
-# 3. Launch Streamlit
 streamlit run python_app/app.py
 ```
 
----
+### Settings (`.env`)
 
-## 🧪 Automated Test Verification
+| Variable | Purpose |
+|---|---|
+| `GEMINI_API_KEY` | Optional. Without it, keyword matching is used |
+| `PORT` | Server port, default 3000 |
+| `MARKETPLACE_URL` | Link sent for reorders (the default is a placeholder) |
+| `SUPPORT_DB` | Database file, default `support_store_new.db` |
 
-Both the Python backend and TypeScript client-side policy suites cover all 12 test scenarios:
+To use Gemini, set the key and pick the Gemini option in the top bar.
+
+## Try it
+
+After **Reset Demo Store**:
+
+| Type | Shows |
+|---|---|
+| `where is order 1001` | Tracking |
+| `refund order 1002` | Automatic refund |
+| `order 1014 arrived damaged` | Retailer review |
+| `where is order 1025` | Seller cancellation |
+| `refund order 1018` | Refund already in process |
+
+### Simulating a customer upload
+
+The upload platform is outside this project. To stand in for it, request information on a case in the dashboard, then run:
 
 ```bash
-# Run Python backend unit tests:
-python3 -m unittest python_app/tests.py
+python3 simulate_upload.py 1014
+```
 
-# Run TypeScript unit tests:
+## Demo data
+
+**Reset Demo Store** restores 50 orders and clears cases, refunds, returns and logs. Orders 1001-1006 get recent dates. Orders 1007-1050 keep fixed dates from `python_app/seed_orders.json`, so they can fall outside the return window.
+
+## Project layout
+
+| Path | Role |
+|---|---|
+| `src/` | React app: customer chat and retailer dashboard |
+| `server.ts` | Express API |
+| `python_app/agent.py` | Intent detection, routing and replies |
+| `python_app/tools.py` | Policy rules, cases, refunds, returns, logs |
+| `python_app/database.py` | Tables, settings, reset |
+| `python_app/bridge.py` | Connects the server to Python |
+| `python_app/app.py` | Streamlit version |
+
+## Tests
+
+Run each command separately:
+
+```bash
+python3 -m unittest python_app/tests.py
+python3 -m unittest python_app/test_guards.py
 npm test
 ```
 
-### Test Scenarios Covered (All Passed):
-1. `ORD-1001`: Successful order tracking returns carrier & status Delivered.
-2. `ORD-1002`: Eligible automatic refund of $28.50 processed under store policy.
-3. `ORD-1003`: Damaged item claim escalated to supervisor (Case created).
-4. `ORD-1004`: $149 refund escalated because it exceeds the $50 limit.
-5. `ORD-1005`: Order in transit blocked from automatic refund.
-6. Missing order ID: Agent politely asks for order ID.
-7. Invalid order ID: Agent handles nonexistent order gracefully.
-8. Already-refunded order: Duplicate refund request blocked.
-9. Return request: Creates prepaid return request (`RET-XXXXX`) without premature refund.
-10. Supervisor approval: Valid supervisor approval succeeds and completes mock refund.
-11. Duplicate supervisor approval: Blocked by transaction validation.
-12. Information requested: Case retains status and remains accessible in dashboard filter.
+The Python tests use temporary databases. `npm test` covers only the offline TypeScript fallback.
+
+## Known limitations
+
+- Refunds, returns and payments are simulated.
+- There is no login: anyone with an order number can ask about it, and the dashboard is open.
+- The offline fallback (`src/utils/policy.ts`) doesn't include the cancellation, case-status or duplicate-request behaviour.
+- Keyword mode can miss unusual wording.
