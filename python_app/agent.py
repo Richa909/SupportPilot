@@ -337,6 +337,72 @@ def run_agent_turn(
 # -------------------------------------------------------------
 
     # -------------------------------------------------------------
+    # COMPLAINT CASE: report progress or the retailer's decision
+    # -------------------------------------------------------------
+    case = tools.get_latest_case(extracted_order_id)
+    case_reply = None
+    if case:
+        status = case["status"]
+        is_open = status in ("Awaiting Review", "Info Requested")
+        small_talk = re.fullmatch(
+            r"\s*(hi|hello|hey|thanks|thank you|ok|okay)[\s!.]*", customer_message, re.IGNORECASE
+        )
+        new_problem = intent in ("damaged_item", "wrong_item", "return_request")
+        about_case = intent in ("order_status", "general_inquiry", "refund_request", "damaged_item", "wrong_item")
+
+        if small_talk:
+            case_reply = "You're welcome!" if "thank" in customer_message.lower() else "Sure! How else can I help?"
+        elif is_open:
+            if status == "Info Requested":
+                case_reply = (
+                    f"The retailer has asked for more information regarding your complaint on "
+                    f"Order **{extracted_order_id}**. Please submit it to continue further."
+                )
+            else:
+                case_reply = (
+                    f"The retailer is looking into your query on Order **{extracted_order_id}**. "
+                    "It will be resolved in 2-3 business days."
+                )
+            if new_problem:
+                tools.add_to_case(case["case_id"], customer_message)
+                case_reply = "I've added your message to your existing complaint.\n\n" + case_reply
+        elif status == "Approved" and about_case:
+            case_reply = (
+                f"Your complaint on Order **{extracted_order_id}** was approved and a refund of "
+                f"₹{order_info['amount']:.2f} has been processed. You should receive it in 2-3 business days."
+            )
+        elif status == "Declined" and about_case:
+            case_reply = (
+                f"I'm sorry, the retailer reviewed your complaint on Order **{extracted_order_id}** "
+                "and declined the claim."
+            )
+
+    if case_reply:
+        timeline.append({
+            "step": 4,
+            "title": "Relevant policy checked",
+            "policy_rule": "RULE_COMPLAINT_CASE",
+            "details": f"Case #{case['case_id']} is {case['status']}",
+            "status": "info"
+        })
+        timeline.append({
+            "step": 7,
+            "title": "Customer response generated",
+            "details": "Replied using the complaint case",
+            "status": "success"
+        })
+        return {
+            "mode": engine_used,
+            "reply": case_reply,
+            "extracted_order_id": extracted_order_id,
+            "intent": intent,
+            "tool_called": "lookup_order",
+            "tool_result": order_info,
+            "timeline": timeline,
+            "requires_followup": case["status"] == "Info Requested"
+        }
+
+    # -------------------------------------------------------------
     # SELLER CANCELLATION: apologise, offer reorder or refund
     # -------------------------------------------------------------
     conversation_state = conversation_state or {}

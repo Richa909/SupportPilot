@@ -592,6 +592,27 @@ def escalate_to_supervisor(
     conn.close()
     return case_id
 
+def get_latest_case(order_id: str) -> Optional[Dict[str, Any]]:
+    """Most recent complaint case for an order, open or decided, or None."""
+    conn = get_connection()
+    row = conn.execute(
+        "SELECT case_id, status FROM cases WHERE UPPER(order_id) = ? ORDER BY case_id DESC LIMIT 1",
+        (order_id.upper(),)
+    ).fetchone()
+    conn.close()
+    return dict(row) if row else None
+
+def add_to_case(case_id: int, message: str) -> None:
+    """Attach a follow-up message to a case summary, so the retailer sees it."""
+    note = f"\nCustomer follow-up: {message.strip()}"
+    conn = get_connection()
+    conn.execute(
+        "UPDATE cases SET summary = summary || ?, updated_at = ? WHERE case_id = ? AND instr(summary, ?) = 0",
+        (note, datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"), case_id, note)
+    )
+    conn.commit()
+    conn.close()
+
 def supervisor_handle_case(case_id: int, decision: str, notes: str) -> Dict[str, Any]:
     """
     Supervisor decision from retailer dashboard: 'Approve', 'Decline', or 'Request Info'.
