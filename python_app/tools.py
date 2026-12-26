@@ -101,7 +101,7 @@ def lookup_order(order_id: str) -> Dict[str, Any]:
     )
     return result
 
-def check_refund_eligibility(order_id: str, reason: str, customer_message: str) -> Dict[str, Any]:
+def check_refund_eligibility(order_id: str, reason: str, customer_message: str, intent: str = "") -> Dict[str, Any]:
     """
     Evaluates store policy rules for a refund request.
     Returns whether refund is auto-approved, escalated to supervisor, or blocked.
@@ -167,7 +167,7 @@ def check_refund_eligibility(order_id: str, reason: str, customer_message: str) 
         }
 
     # Rule 3: Damaged or Wrong Item claims MUST be escalated to supervisor
-    is_damaged_or_wrong = any(kw in reason_lower for kw in ["damage", "broken", "defective", "crack", "wrong item", "missing item", "shatter"])
+    is_damaged_or_wrong = intent in ("damaged_item", "wrong_item") or any(kw in reason_lower for kw in ["damage", "broken", "defective", "crack", "wrong item", "missing item", "shatter", "in pieces", "smashed", "torn", "not working"])
     if is_damaged_or_wrong:
         previous_actions = [
             {"step": "lookup_order", "result": f"Found order {order_id} (₹{order_amount:.2f})"},

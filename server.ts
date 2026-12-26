@@ -9,7 +9,6 @@ import path from 'path';
 import fs from 'fs';
 import { fileURLToPath } from 'url';
 import dotenv from 'dotenv';
-import { GoogleGenAI } from '@google/genai';
 
 dotenv.config();
 
@@ -22,19 +21,7 @@ const isDev = process.env.NODE_ENV !== 'production';
 
 app.use(express.json());
 
-// Initialize Gemini SDK on server-side
 const geminiApiKey = process.env.GEMINI_API_KEY;
-let ai: GoogleGenAI | null = null;
-if (geminiApiKey && geminiApiKey !== 'MY_GEMINI_API_KEY') {
-  ai = new GoogleGenAI({
-    apiKey: geminiApiKey,
-    httpOptions: {
-      headers: {
-        'User-Agent': 'aistudio-build',
-      },
-    },
-  });
-}
 
 // Helper to run python bridge commands
 function runPythonBridge(action: string, payload: any = {}): Promise<any> {
@@ -62,45 +49,6 @@ function runPythonBridge(action: string, payload: any = {}): Promise<any> {
   });
 }
 
-// Optional Gemini API intent classification with strict timeout
-async function classifyIntentWithGemini(userText: string): Promise<any | null> {
-  if (!ai) return null;
-  try {
-    const prompt = `You are an intent-classification and parameter-extraction engine for an online retailer support agent.
-Customer inquiry: "${userText}"
-
-Identify:
-1. intent: one of ["order_status", "refund_request", "return_request", "damaged_item", "wrong_item", "greeting", "general_inquiry"]
-2. order_id: string like "ORD-IND-1001", "ORD-IND-1002" if present in the text, otherwise null
-3. issue_summary: short description
-4. requires_followup: boolean (true if order ID is needed but missing)
-
-Respond ONLY with valid JSON matching:
-{"intent": string, "order_id": string|null, "issue_summary": string, "requires_followup": boolean}`;
-
-    // 2.5s timeout for Gemini
-    const timeoutPromise = new Promise<null>((resolve) => setTimeout(() => resolve(null), 2500));
-    const geminiPromise = ai.models.generateContent({
-      model: 'gemini-3.8-flash',
-      contents: prompt,
-      config: {
-        responseMimeType: 'application/json',
-      },
-    }).then((res) => {
-      const text = res.text?.trim() || '{}';
-      return JSON.parse(text);
-    }).catch((err) => {
-      console.warn('Gemini API call failed, falling back to deterministic mode:', err.message);
-      return null;
-    });
-
-    return await Promise.race([geminiPromise, timeoutPromise]);
-  } catch (err: any) {
-    console.warn('Gemini intent extraction error:', err.message);
-    return null;
-  }
-}
-
 // -------------------------------------------------------------
 // API Endpoints
 // -------------------------------------------------------------
@@ -123,24 +71,14 @@ app.post('/api/chat', async (req: Request, res: Response) => {
       return res.status(400).json({ error: 'Message text is required' });
     }
 
-    let geminiExtraction: any = null;
-    if (engineMode === 'gemini') {
-      geminiExtraction = await classifyIntentWithGemini(message);
-    }
-
     // Call Python agent to evaluate policies and execute whitelisted tools
     const agentResult = await runPythonBridge('run_agent_turn', {
       message,
       active_order_id: activeOrderId,
       conversation_state: conversationState,
-      force_mode: engineMode === 'demo' || !geminiExtraction ? 'demo' : 'gemini',
+      force_mode: engineMode === 'gemini' ? 'gemini' : 'demo',
       api_key: geminiApiKey,
     });
-
-    // If Gemini provided structured intent, annotate engine
-    if (geminiExtraction && agentResult) {
-      agentResult.mode = 'Gemini API (gemini-3.8-flash)';
-    }
 
     // Return agent response and fresh database state
     const freshData = await runPythonBridge('get_data');

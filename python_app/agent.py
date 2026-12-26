@@ -48,7 +48,7 @@ def extract_order_id(text: str) -> Optional[str]:
 def detect_intent(text: str) -> str:
     """Detect customer intention with high accuracy."""
     lower = text.lower()
-    if any(k in lower for k in ["damage", "broken", "cracked", "defective", "shatter", "faulty"]):
+    if any(k in lower for k in ["damage", "broken", "cracked", "defective", "shatter", "faulty", "in pieces", "smashed", "torn", "not working"]):
         return "damaged_item"
     if any(k in lower for k in ["wrong item", "missing item", "incorrect item", "different item"]):
         return "wrong_item"
@@ -101,7 +101,7 @@ Return ONLY valid JSON matching this schema:
             data=json.dumps(payload).encode("utf-8"),
             headers={"Content-Type": "application/json", "User-Agent": "aistudio-build"}
         )
-        with urllib.request.urlopen(req, timeout=2.0) as response:
+        with urllib.request.urlopen(req, timeout=5.0) as response:
             res_data = json.loads(response.read().decode("utf-8"))
             candidates = res_data.get("candidates", [])
             if candidates:
@@ -649,7 +649,8 @@ def run_agent_turn(
         refund_eligibility = tools.check_refund_eligibility(
             order_id=extracted_order_id,
             reason=customer_message,
-            customer_message=customer_message
+            customer_message=customer_message,
+            intent=intent
         )
 
         timeline.append({
