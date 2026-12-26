@@ -750,6 +750,8 @@ export function useStore() {
 
   // Reset Data
   const resetAllData = async () => {
+    conversationState.current = null;
+    setActiveOrderId(null);
     try {
       await fetch('/api/reset', { method: 'POST' });
       fetchStoreData();
@@ -758,18 +760,7 @@ export function useStore() {
       setCases([]);
       setReturns([]);
       setRefunds([]);
-      setActionLogs([
-        {
-          log_id: 1,
-          timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
-          action_type: 'POLICY_CHECK',
-          order_id: 'SYSTEM',
-          tool_name: 'reset_data',
-          details: 'Store policy reset to defaults (₹4,150.00 auto-refund threshold, 30-day window)',
-          result: 'Active',
-          status: 'SUCCESS',
-        },
-      ]);
+      setActionLogs([]);
       setConfigState(INITIAL_SELLER_CONFIG);
     }
 

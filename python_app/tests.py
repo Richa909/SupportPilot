@@ -23,6 +23,10 @@ SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 if SCRIPT_DIR not in sys.path:
     sys.path.insert(0, SCRIPT_DIR)
 
+# Run tests (including bridge subprocesses) on a throwaway database
+import tempfile
+os.environ["SUPPORT_DB"] = os.path.join(tempfile.mkdtemp(), "test.db")
+
 import database
 import tools
 import agent

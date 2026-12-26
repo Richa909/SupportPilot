@@ -4,11 +4,14 @@ Authoritative data storage for RetailAI customer support prototype.
 Part of Hack4Hack Online Retailer Support Agent
 """
 
+import json
+import os
 import sqlite3
 import datetime
 from typing import List, Dict, Any, Optional
 
-DB_FILE = "support_store_new.db"
+DB_FILE = os.getenv("SUPPORT_DB", "support_store_new.db")
+SEED_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "seed_orders.json")
 
 def get_connection():
     """Return a connection to the SQLite database with dictionary-like row access and WAL mode."""
@@ -149,6 +152,9 @@ def init_db(force_reseed: bool = False):
         cursor.execute("DELETE FROM refunds")
         cursor.execute("DELETE FROM action_logs")
         cursor.execute("DELETE FROM seller_config")
+        # Restart log and case numbering from 1
+        if cursor.execute("SELECT 1 FROM sqlite_master WHERE name = 'sqlite_sequence'").fetchone():
+            cursor.execute("DELETE FROM sqlite_sequence")
 
     cursor.execute("INSERT OR REPLACE INTO seller_config (config_key, config_value) VALUES ('max_auto_refund_limit', '4150.0')")
     cursor.execute("INSERT OR REPLACE INTO seller_config (config_key, config_value) VALUES ('return_window_days', '30')")
@@ -215,12 +221,15 @@ def init_db(force_reseed: bool = False):
         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """, sample_orders)
 
-        # Initial seed action log
-        now_str = now.strftime("%Y-%m-%d %H:%M:%S")
-        cursor.execute("""
-        INSERT INTO action_logs (timestamp, action_type, order_id, tool_name, details, result, status)
-        VALUES (?, 'POLICY_CHECK', 'SYSTEM', 'init_db', 'Store policy engine initialized with ₹4,150.00 auto-refund threshold and 30-day return window', 'Active', 'SUCCESS')
-        """, (now_str,))
+        # Add the remaining demo orders (1007-1050); 1001-1006 above keep recent dates
+        columns = [col[1] for col in cursor.execute("PRAGMA table_info(orders)")]
+        with open(SEED_FILE, encoding="utf-8") as f:
+            for order in json.load(f):
+                used = [c for c in columns if c in order]
+                cursor.execute(
+                    f"INSERT OR IGNORE INTO orders ({', '.join(used)}) VALUES ({', '.join('?' * len(used))})",
+                    [order[c] for c in used]
+                )
 
     conn.commit()
     conn.close()

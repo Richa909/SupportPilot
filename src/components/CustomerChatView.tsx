@@ -253,7 +253,7 @@ export const CustomerChatView: React.FC<CustomerChatViewProps> = ({
         <div ref={chatContainerRef} className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-6">
           {messages.map((msg) => {
             const isUser = msg.sender === 'customer';
-            const isTimelineExpanded = expandedTimelineIds[msg.id] !== false; // Default expanded
+            const isTimelineExpanded = expandedTimelineIds[msg.id] === true; // Collapsed until clicked
 
             return (
               <div

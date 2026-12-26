@@ -146,7 +146,7 @@ if view_mode == "💬 Customer Chat":
                 st.markdown(agent_response["reply"])
 
                 if agent_response.get("timeline"):
-                    with st.expander("⏱️ 7-Step Agent Execution Timeline", expanded=True):
+                    with st.expander("⏱️ 7-Step Agent Execution Timeline", expanded=False):
                         for step in agent_response["timeline"]:
                             st.markdown(f"**Step {step['step']}: {step['title']}** — {step.get('details', '')}")
                             if "tool_name" in step:
