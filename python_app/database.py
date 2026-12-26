@@ -8,7 +8,7 @@ import sqlite3
 import datetime
 from typing import List, Dict, Any, Optional
 
-DB_FILE = "support_store.db"
+DB_FILE = "support_store_new.db"
 
 def get_connection():
     """Return a connection to the SQLite database with dictionary-like row access and WAL mode."""

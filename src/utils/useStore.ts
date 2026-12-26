@@ -31,6 +31,7 @@ export function useStore() {
   const [isBackendConnected, setIsBackendConnected] = useState<boolean>(true);
   const [engineMode, setEngineMode] = useState<'demo' | 'gemini'>('demo');
   const [isLoading, setIsLoading] = useState<boolean>(false);
+  const [activeOrderId, setActiveOrderId] = useState<string | null>(null);
 
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>(() => [
     {
@@ -132,12 +133,18 @@ export function useStore() {
       const res = await fetch('/api/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message: text, engineMode }),
+        body: JSON.stringify({ message: text, engineMode, activeOrderId }),
       });
 
       if (res.ok) {
         const payload = await res.json();
         const agent = payload.agentResponse;
+        if (
+          agent.extracted_order_id &&
+          agent.tool_result?.found !== false
+        ) {
+          setActiveOrderId(agent.extracted_order_id);
+        }
 
         if (payload.storeData) {
           setOrders(payload.storeData.orders || []);
@@ -172,7 +179,7 @@ export function useStore() {
     // -------------------------------------------------------------
     // Client-side fallback if server API is momentarily unavailable
     // -------------------------------------------------------------
-    const orderId = extractOrderId(text);
+    const orderId = extractOrderId(text) || activeOrderId;
     const intent = detectIntent(text);
     const timeline: ExecutionStep[] = [
       { step: 1, title: 'Customer request received', details: `Received: "${text}"`, status: 'success' },
@@ -262,6 +269,8 @@ export function useStore() {
       setIsLoading(false);
       return;
     }
+
+    setActiveOrderId(orderId);
 
     // Order found
     timeline.push({
@@ -701,6 +710,8 @@ export function useStore() {
   // Confirm Resolved Query
   const handleConfirmResolved = async (messageId: string, resolved: boolean) => {
     if (resolved) {
+      setActiveOrderId(null);
+
       try {
         await fetch('/api/resolve', {
           method: 'POST',

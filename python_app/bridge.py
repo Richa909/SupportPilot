@@ -49,9 +49,17 @@ def main():
 
         elif action == "run_agent_turn":
             message = payload.get("message", "")
+            active_order_id = payload.get("active_order_id")
+
             api_key = payload.get("api_key") or os.getenv("GEMINI_API_KEY")
             force_mode = payload.get("force_mode")
-            result = agent.run_agent_turn(message, api_key=api_key, force_mode=force_mode)
+
+            result = agent.run_agent_turn(
+                message,
+                active_order_id=active_order_id,
+                api_key=api_key,
+                force_mode=force_mode
+        )
             print(json.dumps(result, default=str))
 
         elif action in ("supervisor_decision", "supervisor_handle_case"):

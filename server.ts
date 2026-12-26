@@ -118,7 +118,7 @@ app.get('/api/data', async (req: Request, res: Response) => {
 // 2. Customer chat agent endpoint
 app.post('/api/chat', async (req: Request, res: Response) => {
   try {
-    const { message, engineMode } = req.body;
+    const { message, engineMode, activeOrderId } = req.body;
     if (!message || typeof message !== 'string') {
       return res.status(400).json({ error: 'Message text is required' });
     }
@@ -131,6 +131,7 @@ app.post('/api/chat', async (req: Request, res: Response) => {
     // Call Python agent to evaluate policies and execute whitelisted tools
     const agentResult = await runPythonBridge('run_agent_turn', {
       message,
+      active_order_id: activeOrderId,
       force_mode: engineMode === 'demo' || !geminiExtraction ? 'demo' : 'gemini',
       api_key: geminiApiKey,
     });
