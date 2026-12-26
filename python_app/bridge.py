@@ -58,7 +58,8 @@ def main():
                 message,
                 active_order_id=active_order_id,
                 api_key=api_key,
-                force_mode=force_mode
+                force_mode=force_mode,
+                conversation_state=payload.get("conversation_state")
         )
             print(json.dumps(result, default=str))
 

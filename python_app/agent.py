@@ -22,6 +22,9 @@ APPROVED_TOOLS = [
     "escalate_to_supervisor"
 ]
 
+# TODO: replace with your real marketplace link
+MARKETPLACE_URL = os.getenv("MARKETPLACE_URL", "https://example.com/marketplace")
+
 def extract_order_id(text: str) -> Optional[str]:
     """Extract order ID like ORD-IND-1001, ORD-1001, ORD1001, #1001, 1001 from text."""
     if not text:
@@ -333,133 +336,60 @@ def run_agent_turn(
 # SELLER CANCELLATION HANDLING
 # -------------------------------------------------------------
 
-    shipping_status = order_info.get("shipping_status", "")
-
-    conversation_state = conversation_state or {}
-
-# Preserve the current order ID in conversation state for follow-up actions
-    current_order_id = extracted_order_id
-
-# Scenario 1: Order was cancelled by seller
-    if shipping_status.lower() == "cancelled by seller" and conversation_state.get("state") != "awaiting_cancellation_choice":
-
-        conversation_state = {
-            "state": "awaiting_cancellation_choice",
-            "order_id": current_order_id
-        }
-
-        reply = (
-            f"Unfortunately, Order **{current_order_id}** "
-            f"({order_info['item_name']}) was cancelled by the seller.\n\n"
-            "Would you like to place the order again or request a refund?"
-        )
-
-        timeline.append({
-            "step": 4,
-            "title": "Seller cancellation detected",
-            "details": "Customer must choose between reordering and requesting a refund",
-            "status": "info"
-        })
-
-        timeline.append({
-            "step": 5,
-            "title": "Approved Python tool executed",
-            "tool_name": "None",
-            "details": "Awaiting customer decision",
-            "status": "info"
-        })
-
-        timeline.append({
-            "step": 6,
-            "title": "Result verified",
-            "details": "Seller cancellation confirmed",
-            "status": "success"
-        })
-
-        timeline.append({
-            "step": 7,
-            "title": "Customer response generated",
-            "details": "Asked customer whether they prefer reordering or a refund",
-            "status": "success"
-        })
-
-        return {
-            "mode": engine_used,
-            "reply": reply,
-            "extracted_order_id": current_order_id,
-            "intent": intent,
-            "tool_called": "lookup_order",
-            "tool_result": order_info,
-            "timeline": timeline,
-            "requires_followup": True,
-            "conversation_state": conversation_state
-            }
     # -------------------------------------------------------------
-# HANDLE SELLER CANCELLATION CHOICE
-# -------------------------------------------------------------
+    # SELLER CANCELLATION: apologise, offer reorder or refund
+    # -------------------------------------------------------------
+    conversation_state = conversation_state or {}
+    cancelled_by_seller = order_info.get("shipping_status", "").lower() == "cancelled by seller"
 
-    if conversation_state.get("state") == "awaiting_cancellation_choice":
+    if cancelled_by_seller and order_info.get("refund_status") != "Refunded":
+        message = customer_message.lower()
+        asked_before = (
+            conversation_state.get("state") == "awaiting_cancellation_choice"
+            and conversation_state.get("order_id") == extracted_order_id
+        )
+        wants_reorder = any(w in message for w in ["reorder", "re-order", "order again", "order it again", "buy again", "place another order"])
+        wants_refund = any(w in message for w in ["refund", "money back", "reimburse", "get my money"])
 
-        message = customer_message.lower().strip()
-
-    # Customer wants to reorder
-        if any(word in message for word in [
-            "reorder", "order again", "buy again", "place another order"
-        ]):
-
-            conversation_state = {
-                "state": "completed",
-                "order_id": current_order_id
-            }
-
-            reply = (
-                "Certainly! Please visit our marketplace website "
-                "to place your order again.\n\n"
-                "We apologize for the inconvenience!"
-            )
-
-            return {
-                "mode": engine_used,
-                "reply": reply,
-                "extracted_order_id": current_order_id,
-                "intent": intent,
-                "tool_called": None,
-                "tool_result": None,
-                "timeline": timeline,
-                "requires_followup": False,
-                "conversation_state": conversation_state
-            }
-
-    # Customer wants a refund
-        elif any(word in message for word in [
-            "refund", "money back", "reimburse", "get my money"
-        ]):
-
-            conversation_state = {
-                "state": "awaiting_refund_details",
-                "order_id": current_order_id
-            }
-
-        # Continue into the existing refund-processing section
-            intent = "refund_request"
-
+        if asked_before and wants_refund and not wants_reorder:
+            intent = "refund_request"  # continue to the refund section below
         else:
+            if asked_before and wants_reorder and not wants_refund:
+                reply = (
+                    "Certainly! You can place the order again on our marketplace: "
+                    f"{MARKETPLACE_URL}\n\nWe're sorry for the inconvenience."
+                )
+                next_state = None
+            else:
+                reply = (
+                    f"I'm really sorry, Order **{extracted_order_id}** ({order_info['item_name']}) "
+                    "was cancelled by the seller.\n\nWould you like to **reorder** it or get a **refund**?"
+                )
+                next_state = {"state": "awaiting_cancellation_choice", "order_id": extracted_order_id}
 
-            reply = (
-                "Would you prefer to place the order again "
-                "or receive a refund?"
-            )
-
+            timeline.append({
+                "step": 4,
+                "title": "Relevant policy checked",
+                "policy_rule": "RULE_SELLER_CANCELLATION",
+                "details": "Seller cancelled: customer chooses reorder or refund",
+                "status": "info"
+            })
+            timeline.append({
+                "step": 7,
+                "title": "Customer response generated",
+                "details": "Sent marketplace link" if next_state is None else "Asked for reorder or refund",
+                "status": "success"
+            })
             return {
                 "mode": engine_used,
                 "reply": reply,
-                "extracted_order_id": current_order_id,
+                "extracted_order_id": extracted_order_id,
                 "intent": intent,
-                "tool_called": None,
-                "tool_result": None,
+                "tool_called": "lookup_order",
+                "tool_result": order_info,
                 "timeline": timeline,
-                "requires_followup": True,
-                "conversation_state": conversation_state
+                "requires_followup": next_state is not None,
+                "conversation_state": next_state
             }
 
     # Route based on customer intent:

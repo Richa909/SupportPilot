@@ -137,8 +137,12 @@ if view_mode == "💬 Customer Chat":
             with st.spinner("Analyzing inquiry and executing whitelisted Python tools..."):
                 agent_response = agent.run_agent_turn(
                     customer_message=user_prompt,
-                    api_key=api_key_input if api_key_input else None
+                    api_key=api_key_input if api_key_input else None,
+                    active_order_id=st.session_state.get("active_order_id"),
+                    conversation_state=st.session_state.get("conversation_state")
                 )
+                st.session_state.active_order_id = agent_response.get("extracted_order_id")
+                st.session_state.conversation_state = agent_response.get("conversation_state")
                 st.markdown(agent_response["reply"])
 
                 if agent_response.get("timeline"):

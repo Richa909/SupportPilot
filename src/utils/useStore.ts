@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import {
   Order,
   Case,
@@ -32,6 +32,7 @@ export function useStore() {
   const [engineMode, setEngineMode] = useState<'demo' | 'gemini'>('demo');
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [activeOrderId, setActiveOrderId] = useState<string | null>(null);
+  const conversationState = useRef<unknown>(null);
 
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>(() => [
     {
@@ -133,12 +134,13 @@ export function useStore() {
       const res = await fetch('/api/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message: text, engineMode, activeOrderId }),
+        body: JSON.stringify({ message: text, engineMode, activeOrderId, conversationState: conversationState.current }),
       });
 
       if (res.ok) {
         const payload = await res.json();
         const agent = payload.agentResponse;
+        conversationState.current = agent.conversation_state ?? null;
         if (
           agent.extracted_order_id &&
           agent.tool_result?.found !== false

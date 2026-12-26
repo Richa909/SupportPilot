@@ -145,7 +145,9 @@ def check_refund_eligibility(order_id: str, reason: str, customer_message: str) 
         }
 
     # Rule 2: Order must be delivered (Orders in transit cannot receive refunds)
-    if shipping_status != "Delivered":
+    # Seller-cancelled orders never arrive, so they skip the delivery rule.
+    # The auto-refund limit below still applies.
+    if shipping_status != "Delivered" and shipping_status.lower() != "cancelled by seller":
         log_action(
             action_type="POLICY_CHECK",
             order_id=order_id,
@@ -301,7 +303,7 @@ def check_refund_eligibility(order_id: str, reason: str, customer_message: str) 
         "policy_rule": "RULE_AUTO_REFUND_ELIGIBLE",
         "amount": order_amount,
         "order": order,
-        "reason": f"Eligible for auto-refund: delivered and within limit ₹{max_auto_refund:.2f}"
+        "reason": f"Eligible for auto-refund: {shipping_status} and within limit ₹{max_auto_refund:.2f}"
     }
 
 def process_mock_refund(order_id: str, amount: float, reason: str, authorized_by: str = "AUTO_POLICY_SYSTEM") -> Dict[str, Any]:
