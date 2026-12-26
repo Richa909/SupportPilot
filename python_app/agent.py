@@ -58,7 +58,7 @@ def detect_intent(text: str) -> str:
         return "return_request"
     if any(k in lower for k in ["status", "where is", "track", "delivery", "shipped", "arrive", "when will", "package"]):
         return "order_status"
-    if any(k in lower for k in ["hello", "hi", "hey", "good morning", "good afternoon", "help"]):
+    if re.search(r"\b(hello|hi|hey|good morning|good afternoon|help)\b", lower):
         return "greeting"
     return "general_inquiry"
 
@@ -462,7 +462,7 @@ def run_agent_turn(
     # -------------------------------------------------------------
     # 1. ORDER STATUS / TRACKING
     # -------------------------------------------------------------
-    if intent in ["order_status", "general_inquiry"]:
+    if intent not in ["return_request", "refund_request", "damaged_item", "wrong_item"]:
         status = order_info["shipping_status"]
         carrier = order_info["carrier"]
         tracking = order_info["tracking_number"]

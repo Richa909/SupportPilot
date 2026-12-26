@@ -144,6 +144,24 @@ def check_refund_eligibility(order_id: str, reason: str, customer_message: str, 
             "message": f"Order {order_id} has already been refunded in full. Duplicate refund requests are blocked."
         }
 
+    # A refund or return already under way blocks a second one
+    if order.get("refund_status") == "In Process for Refund":
+        return {
+            "status": "blocked",
+            "action": "none",
+            "policy_rule": "RULE_REFUND_IN_PROGRESS",
+            "reason": "Refund already in progress",
+            "message": f"A refund for Order {order_id} is already in progress, so a new one cannot be raised."
+        }
+    if order.get("return_status") == "Return Requested":
+        return {
+            "status": "blocked",
+            "action": "none",
+            "policy_rule": "RULE_RETURN_IN_PROGRESS",
+            "reason": "Return already open",
+            "message": f"A return is already open for Order {order_id}. Your refund will be processed once the item is received and inspected."
+        }
+
     # Rule 2: Order must be delivered (Orders in transit cannot receive refunds)
     # Seller-cancelled orders never arrive, so they skip the delivery rule.
     # The auto-refund limit below still applies.
@@ -399,6 +417,23 @@ def check_return_eligibility(order_id: str, reason: str, customer_message: str) 
     return_window_days = int(config.get("return_window_days", 30))
     shipping_status = order["shipping_status"]
     reason_lower = (reason + " " + customer_message).lower()
+
+    # Rule 0: No second return, and no return on a refunded order
+    blocked_message = None
+    if order.get("return_status") == "Return Requested":
+        blocked_message = f"A return has already been created for Order {order_id}."
+    elif order.get("refund_status") == "Refunded":
+        blocked_message = f"Order {order_id} has already been refunded, so a return cannot be raised."
+    elif order.get("refund_status") == "In Process for Refund":
+        blocked_message = f"A refund for Order {order_id} is already in progress, so a return cannot be raised."
+    if blocked_message:
+        return {
+            "status": "blocked",
+            "action": "none",
+            "policy_rule": "RULE_DUPLICATE_REQUEST",
+            "reason": "Refund or return already exists",
+            "message": blocked_message
+        }
 
     # Rule 1: Item must be delivered
     if shipping_status != "Delivered":
